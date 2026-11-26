@@ -14,11 +14,37 @@ import {
 import type { OrderStatus, Service } from "@/lib/types";
 import { listTags } from "@/lib/actions/tags";
 import { shippingFee } from "@/lib/actions/settings";
+import { TERMINAL } from "@/lib/status";
 
 export const dynamic = "force-dynamic";
 
-export default async function OrdersPage() {
+/**
+ * How long a finished order stays on the board by default.
+ *
+ * Everything still moving is always loaded. Finished work — delivered,
+ * cancelled, returned, blocked, refused — is only worth having in front of
+ * you for as long as someone might still ask about it; past that it is
+ * history, and history is what `?all=1` is for.
+ */
+const FINISHED_WINDOW_DAYS = 30;
+
+export default async function OrdersPage({
+  searchParams,
+}: {
+  searchParams: { all?: string };
+}) {
   const supabase = createClient();
+  // The board holds every row it shows so that search, the filters and the
+  // tags all work without a round trip. That is the right trade until the
+  // table gets long: at fifteen hundred orders it was over a megabyte, and
+  // on a phone a megabyte is several seconds before anything appears. Two
+  // thirds of it was finished work nobody was looking at.
+  const showAll = searchParams.all === "1";
+  const since = new Date(
+    Date.now() - FINISHED_WINDOW_DAYS * 86_400_000
+  ).toISOString();
+  // Still moving, or finished recently enough to still be asked about.
+  const inScope = `status.not.in.(${TERMINAL.join(",")}),status_since.gte.${since}`;
 
   const [
     staff,
@@ -28,6 +54,7 @@ export default async function OrdersPage() {
     { data: attempts },
     tags,
     fee,
+    { count: olderCount },
   ] =
     await Promise.all([
       getStaff(),
@@ -59,6 +86,7 @@ export default async function OrdersPage() {
           // An order combined into another has no documents and no money left
           // on it — the board would just be showing the same job twice.
           .is("merged_into", null)
+          .or(showAll ? "id.not.is.null" : inScope)
           .order("created_at", { ascending: false })
           // The id breaks ties. Two orders encoded in the same instant — a
           // bulk import will do it — could otherwise land in a different
@@ -83,6 +111,16 @@ export default async function OrdersPage() {
       ),
       listTags(),
       shippingFee(),
+      // How much history the default view is leaving out. Counted rather than
+      // fetched — head:true sends no rows, only the number.
+      showAll
+        ? Promise.resolve({ count: 0 })
+        : supabase
+            .from("orders")
+            .select("id", { count: "exact", head: true })
+            .is("merged_into", null)
+            .in("status", TERMINAL)
+            .lt("status_since", since),
     ]);
 
   // A failed query and a genuinely empty board both arrive here as no rows.
@@ -223,6 +261,9 @@ export default async function OrdersPage() {
         tags={tags}
         shippingFee={fee}
         orders={rows}
+        showingAll={showAll}
+        olderCount={olderCount ?? 0}
+        finishedWindowDays={FINISHED_WINDOW_DAYS}
         statuses={(statuses ?? []) as OrderStatus[]}
         services={
           staff && staff.service_ids.length > 0

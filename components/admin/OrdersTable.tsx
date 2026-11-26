@@ -155,6 +155,9 @@ export function OrdersTable({
   services,
   tags: initialTags,
   shippingFee,
+  showingAll,
+  olderCount,
+  finishedWindowDays,
 }: {
   orders: OrderRow[];
   statuses: OrderStatus[];
@@ -162,6 +165,12 @@ export function OrdersTable({
   tags: Tag[];
   /** Baked into every price, so one parcel only owes it once. */
   shippingFee: number;
+  /** False when the board is holding back finished work older than the
+   *  window — everything below searches and filters only what was loaded,
+   *  so the board has to say so rather than quietly find nothing. */
+  showingAll: boolean;
+  olderCount: number;
+  finishedWindowDays: number;
 }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<string>("all");
@@ -569,6 +578,38 @@ export function OrdersTable({
           </span>
           <span className="shrink-0 font-medium underline">Show them</span>
         </button>
+      )}
+
+      {/* Said before the search box, not after an empty result: someone
+          looking for a June delivery should know the board is not holding it
+          before they conclude it does not exist. */}
+      {!showingAll && olderCount > 0 && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+          <span>
+            Showing live orders and anything finished in the last{" "}
+            {finishedWindowDays} days. {olderCount.toLocaleString()} older
+            finished order{olderCount === 1 ? "" : "s"} not loaded.
+          </span>
+          <Link
+            href="/orders?all=1"
+            prefetch={false}
+            className="font-medium text-[#2a78d6] underline"
+          >
+            Load everything
+          </Link>
+        </p>
+      )}
+      {showingAll && (
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+          <span>Showing every order, including finished history.</span>
+          <Link
+            href="/orders"
+            prefetch={false}
+            className="font-medium text-[#2a78d6] underline"
+          >
+            Back to live orders
+          </Link>
+        </p>
       )}
 
       <div className="flex flex-wrap items-end gap-3">
@@ -1235,9 +1276,30 @@ export function OrdersTable({
             {filtered.length === 0 && (
               <tr>
                 <td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">
-                  {onCallList
-                  ? "No failed deliveries right now — nothing to chase."
-                  : "No orders match your filters."}
+                  {onCallList ? (
+                    "No failed deliveries right now — nothing to chase."
+                  ) : (
+                    <>
+                      No orders match your filters.
+                      {/* The likeliest reason a search finds nothing here is
+                          that the order is older than the window, so offer
+                          the rest rather than leaving a dead end. */}
+                      {!showingAll && olderCount > 0 && (
+                        <>
+                          {" "}
+                          <Link
+                            href="/orders?all=1"
+                            prefetch={false}
+                            className="font-medium text-[#2a78d6] underline"
+                          >
+                            Search the {olderCount.toLocaleString()} older
+                            finished orders too
+                          </Link>
+                          .
+                        </>
+                      )}
+                    </>
+                  )}
                 </td>
               </tr>
             )}
