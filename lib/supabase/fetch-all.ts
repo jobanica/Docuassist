@@ -27,31 +27,50 @@ export async function fetchAll<T>(
   pageSize = 1000
 ): Promise<{ data: T[]; error: { message: string } | null }> {
   const rows: T[] = [];
-  let total: number | null = null;
-  // Tracked separately from rows.length so the walk is still correct if a
-  // caller's filter means the two ever diverge.
-  let from = 0;
 
-  for (;;) {
-    const { data, error, count } = await page(from, from + pageSize - 1);
+  // First page on its own: its count says how much is left, and the number of
+  // rows it actually returned is the real page size — a server whose cap is
+  // below the one asked for would otherwise have its later offsets computed
+  // from a stride it never used, striding over the rows it had no room for.
+  const first = await page(0, pageSize - 1);
+  if (first.error) return { data: rows, error: first.error };
+  const head = first.data ?? [];
+  rows.push(...head);
+
+  const total = first.count ?? null;
+  const stride = head.length || pageSize;
+  // Nothing more to ask for: the server counted no more than we hold, or it
+  // gave a short page and never told us a total.
+  if (head.length === 0) return { data: rows, error: null };
+  if (total === null ? head.length < pageSize : rows.length >= total) {
+    return { data: rows, error: null };
+  }
+
+  if (total !== null) {
+    // The rest at once rather than one after another. The board waits on the
+    // slowest of them instead of the sum, which on a round trip to another
+    // continent is the difference a person actually feels.
+    const offsets: number[] = [];
+    for (let from = stride; from < total; from += stride) offsets.push(from);
+    const pages = await Promise.all(
+      offsets.map((from) => page(from, from + stride - 1))
+    );
+    for (const r of pages) {
+      if (r.error) return { data: rows, error: r.error };
+      rows.push(...(r.data ?? []));
+    }
+    return { data: rows, error: null };
+  }
+
+  // No count to plan with, so walk it a page at a time until one comes back
+  // short. An empty page stops the walk whatever the count claims, so a
+  // disagreement cannot spin this against the database.
+  for (let from = stride; ; from += stride) {
+    const { data, error } = await page(from, from + stride - 1);
     if (error) return { data: rows, error };
-
     const batch = data ?? [];
     rows.push(...batch);
-    if (count !== null && count !== undefined) total = count;
-
-    // Advance by what actually came back, not by what we asked for: a server
-    // whose max-rows is below our page size hands back a short page every
-    // time, and stepping by pageSize would stride straight over the rows it
-    // did not have room for.
-    from += batch.length;
-
-    // An empty page means there is nothing further to read, whatever the
-    // count claims — without this the loop would spin against the database.
-    if (batch.length === 0) break;
-    // Done when we hold everything the server counted. A short page is the
-    // fallback for a caller that did not ask for an exact count.
-    if (total !== null ? rows.length >= total : batch.length < pageSize) break;
+    if (batch.length < stride) break;
   }
 
   return { data: rows, error: null };
