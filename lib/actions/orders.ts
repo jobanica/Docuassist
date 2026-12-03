@@ -411,7 +411,11 @@ export async function bulkAdvanceStatus(
     // Same gate as one at a time, checked across the whole selection before
     // anything is written: a batch that half-moved would be worse than one
     // that did not move at all, and the board would not show which half.
-    if (target === "details_received" || current === "details_received") {
+    if (
+      target === "details_received" ||
+      current === "details_received" ||
+      target === "processing"
+    ) {
       const incomplete: string[] = [];
       for (const id of ids) {
         try {
@@ -438,10 +442,22 @@ export async function bulkAdvanceStatus(
     const done: string[] = [];
     let failure: string | null = null;
     if (target === "processing") {
+      // The batch all came from the same stage, so one check covers it: a
+      // batch filed out of For Confirmation is a batch somebody phoned, and
+      // it needs the same stamp a one-at-a-time advance leaves. Without it
+      // the supplier's gate would refuse every order the office moved in
+      // bulk — which is how the office actually moves them.
+      const stampConfirmed = current === "for_confirmation";
       for (const id of ids) {
         const { error: upErr } = await supabase
           .from("orders")
-          .update({ status: target, ...(await computeExpectedDates(id)) })
+          .update({
+            status: target,
+            ...(await computeExpectedDates(id)),
+            ...(stampConfirmed
+              ? { confirmed_at: new Date().toISOString() }
+              : {}),
+          })
           .eq("id", id);
         if (upErr) {
           failure = upErr.message;
@@ -470,6 +486,9 @@ export async function bulkAdvanceStatus(
       );
       if (target === "details_received") {
         await Promise.all(done.map((id) => notifyOrder("details_received", id)));
+      }
+      if (target === "for_confirmation") {
+        await Promise.all(done.map((id) => notifyOrder("for_confirmation", id)));
       }
       revalidatePath("/orders");
       for (const id of done) revalidatePath(`/orders/${id}`);
