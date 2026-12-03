@@ -194,6 +194,7 @@ export default async function OrdersPage({
       // should be filed until this clears, so it is a queue, not a badge.
       payment_to_verify:
         Boolean(o.payment_submitted_at) && o.payment_status !== "paid",
+      is_paid: o.payment_status === "paid",
       // Any supplier note nobody has marked handled — the board flags it so
       // the TIN/PhilHealth staff can find the ones still waiting on them.
       open_supplier_notes: (o.supplier_notes ?? []).filter(

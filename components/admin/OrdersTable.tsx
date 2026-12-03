@@ -23,6 +23,7 @@ import type { Tag } from "@/lib/tags";
 import { TagChip } from "./TagChip";
 import { TagPicker } from "./TagPicker";
 import { StatusBadge } from "./StatusBadge";
+import { QuickAdvance } from "./QuickAdvance";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { peso } from "@/lib/money";
@@ -83,6 +84,8 @@ export interface OrderRow {
   reship_requested: boolean;
   /** Paid online, receipt waiting to be checked before the work starts. */
   payment_to_verify: boolean;
+  /** Already settled, so marking it delivered need not ask about the cash. */
+  is_paid: boolean;
   /** Parents'-surname warnings on this order's documents, if any. */
   name_issues: string[];
   /** Supplier notes the office hasn't marked handled — a flag to act on. */
@@ -172,6 +175,18 @@ export function OrdersTable({
   olderCount: number;
   finishedWindowDays: number;
 }) {
+  // The next stage's own label, for the face of the quick-advance button —
+  // read from the statuses table rather than spelled out here, so renaming a
+  // stage in Settings renames the button too.
+  const labelByCode = useMemo(
+    () => new Map(statuses.map((s) => [s.code, s.label])),
+    [statuses]
+  );
+  const nextLabelOf = (code: StatusCode) => {
+    const t = nextStatus(code);
+    return t ? labelByCode.get(t) ?? t : null;
+  };
+
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<string>("all");
   // Ticked document types. Empty means "every document" — the same thing the
@@ -1059,6 +1074,9 @@ export function OrdersTable({
               {/* Labelled for both, so the second line under a code is not
                   a mystery number. */}
               <th className="px-4 py-3 font-medium">Code / waybill</th>
+              {/* The one-tap step forward. Last, so the eye lands on it after
+                  it has read the row and knows what it is agreeing to. */}
+              <th className="px-4 py-3 text-right font-medium">Next</th>
             </tr>
           </thead>
           <tbody>
@@ -1270,12 +1288,20 @@ export function OrdersTable({
                       </div>
                     )}
                   </td>
+                  <td className="px-4 py-3" data-label="Next">
+                    <QuickAdvance
+                      orderId={o.id}
+                      status={o.status}
+                      nextLabel={nextLabelOf(o.status)}
+                      isPaid={o.is_paid}
+                    />
+                  </td>
                 </tr>
               );
             })}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-muted-foreground">
+                <td colSpan={9} className="px-4 py-10 text-center text-muted-foreground">
                   {onCallList ? (
                     "No failed deliveries right now — nothing to chase."
                   ) : (

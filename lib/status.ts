@@ -165,6 +165,23 @@ export const REJECTED_REASONS = [
   "Not the person who ordered",
 ];
 
+/**
+ * Why a parcel came back.
+ *
+ * Offered as a list for the same reason as the write-off reasons above: a
+ * return that happened because nobody was home is a different problem from
+ * one where the address was wrong, and only a list makes them countable.
+ * The board's quick action uses these; the order page still takes free text
+ * for anything that does not fit.
+ */
+export const RETURN_REASONS = [
+  "3 failed attempts",
+  "Customer unreachable",
+  "Refused by customer",
+  "Wrong or incomplete address",
+  "Customer had no cash for COD",
+];
+
 /** Common failed-delivery reasons offered to staff (§4). */
 export const FAILED_ATTEMPT_REASONS = [
   "No one home",
