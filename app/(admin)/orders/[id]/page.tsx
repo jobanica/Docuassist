@@ -488,6 +488,18 @@ export default async function OrderDetailPage({
                   </div>
                 </div>
               )}
+
+              {/* The call that licensed the filing. Worth its own line rather
+                  than leaving it in the history: if an order is ever disputed,
+                  this is the first thing anyone asks for. */}
+              {o.confirmed_at && (
+                <p className="border-t pt-3 text-xs text-muted-foreground">
+                  Confirmed with the customer by phone on{" "}
+                  <span className="font-medium text-foreground">
+                    {fmtDate(o.confirmed_at)}
+                  </span>
+                </p>
+              )}
             </CardContent>
           </Card>
 

@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 const ORDER = [
   "details_received",
+  "for_confirmation",
   "shipped",
   "out_for_delivery",
   "failed_attempt",

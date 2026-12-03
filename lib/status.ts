@@ -5,6 +5,7 @@ import { daysSince } from "./dates";
 export const PIPELINE: StatusCode[] = [
   "new_inquiry",
   "details_received",
+  "for_confirmation",
   "processing",
   "released",
   "shipped",
@@ -61,15 +62,38 @@ export const PROCESSING_WARN_DAYS = 7;
 export const PROCESSING_ALERT_DAYS = 14;
 
 /**
+ * A confirmation call is same-day work, so it ages on a much shorter clock.
+ *
+ * Nothing has been filed while an order sits here and nothing will be, so a
+ * week of silence is not a slow job — it is an order nobody has phoned, and
+ * every day of it is a day the customer spends wondering whether we took
+ * their money and vanished. The default nudge of six days would have shown
+ * the board nothing at all for most of that.
+ */
+export const CONFIRM_WARN_DAYS = 2;
+export const CONFIRM_ALERT_DAYS = 4;
+
+/**
  * Aging highlight for the orders board. Only active (non-terminal) stages age;
- * `processing` is the one that leaves the office's hands, so it is the one
- * with the agreed thresholds — the others keep a softer nudge.
+ * `processing` waits on the supplier and `for_confirmation` waits on a phone
+ * call, so each has thresholds that match the work — the rest keep a softer
+ * nudge.
  */
 export function aging(code: StatusCode, statusSince: string): Aging {
   if (TERMINAL.includes(code)) return "none";
   const days = daysSince(statusSince);
-  const alertAt = code === "processing" ? PROCESSING_ALERT_DAYS : 10;
-  const warnAt = code === "processing" ? PROCESSING_WARN_DAYS : 6;
+  const alertAt =
+    code === "processing"
+      ? PROCESSING_ALERT_DAYS
+      : code === "for_confirmation"
+        ? CONFIRM_ALERT_DAYS
+        : 10;
+  const warnAt =
+    code === "processing"
+      ? PROCESSING_WARN_DAYS
+      : code === "for_confirmation"
+        ? CONFIRM_WARN_DAYS
+        : 6;
   if (days >= alertAt) return "alert";
   if (days >= warnAt) return "warn";
   return "none";
@@ -98,6 +122,11 @@ export function statusBadgeClasses(code: StatusCode): string {
       return "bg-slate-100 text-slate-700";
     case "details_received":
       return "bg-sky-100 text-sky-700";
+    // Waiting on a phone call, not on the supplier: indigo keeps it clearly
+    // apart from the amber of Processing, which is the stage where the money
+    // has actually been spent.
+    case "for_confirmation":
+      return "bg-indigo-100 text-indigo-700";
     case "processing":
       return "bg-amber-100 text-amber-800";
     case "released":

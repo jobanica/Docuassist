@@ -9,6 +9,7 @@ const SEMAPHORE_ENDPOINT = "https://api.semaphore.co/api/v4/messages";
 /** Events that can trigger an SMS (§10). Keys match notification_settings. */
 export type SmsEvent =
   | "details_received"
+  | "for_confirmation"
   | "shipped"
   | "out_for_delivery"
   | "failed_attempt"

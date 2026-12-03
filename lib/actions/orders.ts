@@ -273,7 +273,7 @@ export async function advanceStatus(
 
     const { data: order, error } = await supabase
       .from("orders")
-      .select("status")
+      .select("status, confirmed_at")
       .eq("id", orderId)
       .single();
     if (error) throw new Error(error.message);
@@ -293,16 +293,29 @@ export async function advanceStatus(
       throw new Error("Use “Mark as Delivered” to record COD collection.");
     }
 
-    // The gate is the same at both ends of Details Received: an order may not
-    // arrive there, nor leave it for Processing, with required fields blank.
-    // The second half is what catches orders saved before this was enforced.
-    if (target === "details_received" || current === "details_received") {
+    // An order may not arrive at Details Received, leave it, or reach
+    // Processing with required fields blank. Processing is named explicitly
+    // rather than left to the "leaving Details Received" half, because the
+    // confirmation call now sits between the two: without it, an order could
+    // be waved through the call and filed with an empty address.
+    if (
+      target === "details_received" ||
+      current === "details_received" ||
+      target === "processing"
+    ) {
       await assertOrderComplete(orderId);
     }
 
     const patch: Record<string, unknown> = { status: target };
     if (target === "processing") {
       Object.assign(patch, await computeExpectedDates(orderId));
+      // Filing it is the act that spends the fee, and the confirmation call is
+      // what licenses that. Stamp when the customer agreed, the first time
+      // only: a reship or a correction can bring an order back through here,
+      // and the date that matters is the day somebody actually spoke to them.
+      if (current === "for_confirmation" && !order.confirmed_at) {
+        patch.confirmed_at = new Date().toISOString();
+      }
     }
 
     const { error: upErr } = await supabase
@@ -321,6 +334,9 @@ export async function advanceStatus(
 
     if (target === "details_received") {
       await notifyOrder("details_received", orderId);
+    }
+    if (target === "for_confirmation") {
+      await notifyOrder("for_confirmation", orderId);
     }
 
     revalidatePath(`/orders/${orderId}`);

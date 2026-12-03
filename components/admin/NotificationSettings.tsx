@@ -26,9 +26,22 @@ const META: Record<
     title: "Order confirmed",
     when: "Sent when an order is encoded as “Details received”.",
   },
+  for_confirmation: {
+    title: "Confirmation call coming",
+    when:
+      "Sent when an order moves to “For confirmation”, so the customer picks up an unknown number.",
+    priority:
+      "Worth switching on: the call is what catches a wrong name or address before the fee is spent, and a customer who was warned answers it.",
+  },
   shipped: {
     title: "Shipped",
     when: "Sent when you enter the courier and tracking number.",
+  },
+  out_for_delivery: {
+    title: "Out for delivery",
+    when: "Sent when you mark the parcel as out with the rider.",
+    priority:
+      "On a COD order this is the text that gets the exact amount ready in the house today.",
   },
   failed_attempt: {
     title: "Failed delivery attempt",

@@ -11,15 +11,15 @@ import { loadSales, resolveRange } from "@/lib/sales";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { peso } from "@/lib/money";
 import { fmtDate } from "@/lib/dates";
-import { aging } from "@/lib/status";
+import { aging, PIPELINE } from "@/lib/status";
 import type { StatusCode } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-const PIPELINE_CODES = [
-  "new_inquiry", "details_received", "processing", "released", "shipped",
-  "out_for_delivery", "delivered",
-];
+// The forward stages, in order, taken from the one place that defines them.
+// This used to be a copy of the list, which meant a new stage was added to the
+// pipeline everywhere except the tally the owner reads first.
+const PIPELINE_CODES: string[] = PIPELINE;
 
 export default async function DashboardPage({
   searchParams,
