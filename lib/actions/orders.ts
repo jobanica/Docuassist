@@ -309,13 +309,13 @@ export async function advanceStatus(
     const patch: Record<string, unknown> = { status: target };
     if (target === "processing") {
       Object.assign(patch, await computeExpectedDates(orderId));
-      // Filing it is the act that spends the fee, and the confirmation call is
-      // what licenses that. Stamp when the customer agreed, the first time
-      // only: a reship or a correction can bring an order back through here,
-      // and the date that matters is the day somebody actually spoke to them.
-      if (current === "for_confirmation" && !order.confirmed_at) {
-        patch.confirmed_at = new Date().toISOString();
-      }
+    }
+    // Arriving at Call Confirmed IS the confirmation, so that is where the
+    // date comes from. The first time only: a correction can walk an order
+    // back through here, and the date that matters is the day somebody
+    // actually spoke to the customer, not the day of the correction.
+    if (target === "call_confirmed" && !order.confirmed_at) {
+      patch.confirmed_at = new Date().toISOString();
     }
 
     const { error: upErr } = await supabase
@@ -335,8 +335,8 @@ export async function advanceStatus(
     if (target === "details_received") {
       await notifyOrder("details_received", orderId);
     }
-    if (target === "for_confirmation") {
-      await notifyOrder("for_confirmation", orderId);
+    if (target === "call_confirmed") {
+      await notifyOrder("call_confirmed", orderId);
     }
 
     revalidatePath(`/orders/${orderId}`);
@@ -442,22 +442,10 @@ export async function bulkAdvanceStatus(
     const done: string[] = [];
     let failure: string | null = null;
     if (target === "processing") {
-      // The batch all came from the same stage, so one check covers it: a
-      // batch filed out of For Confirmation is a batch somebody phoned, and
-      // it needs the same stamp a one-at-a-time advance leaves. Without it
-      // the supplier's gate would refuse every order the office moved in
-      // bulk — which is how the office actually moves them.
-      const stampConfirmed = current === "for_confirmation";
       for (const id of ids) {
         const { error: upErr } = await supabase
           .from("orders")
-          .update({
-            status: target,
-            ...(await computeExpectedDates(id)),
-            ...(stampConfirmed
-              ? { confirmed_at: new Date().toISOString() }
-              : {}),
-          })
+          .update({ status: target, ...(await computeExpectedDates(id)) })
           .eq("id", id);
         if (upErr) {
           failure = upErr.message;
@@ -472,6 +460,25 @@ export async function bulkAdvanceStatus(
         .in("id", ids);
       if (upErr) throw new Error(upErr.message);
       done.push(...ids);
+
+      // A batch arriving at Call Confirmed is a batch somebody phoned, and it
+      // needs the same stamp a one-at-a-time advance leaves. Without it the
+      // gate in front of Processing would refuse every order the office moved
+      // in bulk — which is how the office actually moves them.
+      //
+      // Its own query, narrowed to the rows with no date yet, so that walking
+      // an order back through the stage cannot overwrite the day somebody
+      // actually spoke to the customer. The stage change above is already
+      // done either way: a failure here loses the date, not the move, and
+      // says so rather than reporting a clean success.
+      if (target === "call_confirmed") {
+        const { error: stampErr } = await supabase
+          .from("orders")
+          .update({ confirmed_at: new Date().toISOString() })
+          .in("id", ids)
+          .is("confirmed_at", null);
+        if (stampErr) failure = stampErr.message;
+      }
     }
 
     if (done.length > 0) {
@@ -487,8 +494,8 @@ export async function bulkAdvanceStatus(
       if (target === "details_received") {
         await Promise.all(done.map((id) => notifyOrder("details_received", id)));
       }
-      if (target === "for_confirmation") {
-        await Promise.all(done.map((id) => notifyOrder("for_confirmation", id)));
+      if (target === "call_confirmed") {
+        await Promise.all(done.map((id) => notifyOrder("call_confirmed", id)));
       }
       revalidatePath("/orders");
       for (const id of done) revalidatePath(`/orders/${id}`);

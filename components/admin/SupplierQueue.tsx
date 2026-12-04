@@ -90,7 +90,14 @@ export function SupplierQueue({ rows }: { rows: SupplierQueueRow[] }) {
     setTo("");
   }
 
-  const waiting = filtered.filter((r) => r.status === "details_received");
+  // The waiting lane holds both sides of the office's confirmation call: an
+  // order the office has not yet rung (Details Received) and one it has
+  // (Call Confirmed). Only the second can be started — but the first is shown
+  // all the same, because a job that vanishes from the board for a day while
+  // somebody makes a phone call looks like a job that was cancelled.
+  const waiting = filtered.filter(
+    (r) => r.status === "details_received" || r.status === "call_confirmed"
+  );
   // "Processing" splits in two: still in the supplier's hands, and finished
   // and posted to the office (Jobani). Both are status 'processing' — the flag
   // is internal, the customer sees Processing throughout.
@@ -141,7 +148,7 @@ export function SupplierQueue({ rows }: { rows: SupplierQueueRow[] }) {
     if (!row) return;
     const shipped = Boolean(row.supplier_shipped_at);
     if (target === "started") {
-      if (row.status === "details_received") startJob(id);
+      if (row.status === "call_confirmed") startJob(id);
       else if (row.status === "processing" && shipped) bringBack(id);
     } else if (target === "sent") {
       if (row.status === "processing" && !shipped) postToOffice(id);
@@ -613,22 +620,33 @@ function Card({
         </div>
 
         {lane === "waiting" && (
-          <Button
-            size="sm"
-            className="mt-3 w-full"
-            disabled={busy}
-            onClick={onStart}
-          >
-            {busy ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" /> Starting…
-              </>
-            ) : (
-              <>
-                <PlayCircle className="h-4 w-4" /> Start processing
-              </>
+          <>
+            <Button
+              size="sm"
+              className="mt-3 w-full"
+              disabled={busy || row.status !== "call_confirmed"}
+              onClick={onStart}
+            >
+              {busy ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" /> Starting…
+                </>
+              ) : (
+                <>
+                  <PlayCircle className="h-4 w-4" /> Start processing
+                </>
+              )}
+            </Button>
+            {/* Say why the button is dead rather than leaving it greyed out
+                with no explanation — the wait is a phone call at the office,
+                not anything the supplier can do from here. */}
+            {row.status !== "call_confirmed" && (
+              <p className="mt-1.5 text-[11px] text-muted-foreground">
+                Waiting for the office to confirm this order with the customer
+                by phone. It can be started once that call is done.
+              </p>
             )}
-          </Button>
+          </>
         )}
 
         {lane === "started" && (

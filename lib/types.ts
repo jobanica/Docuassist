@@ -3,7 +3,7 @@
 export type StatusCode =
   | "new_inquiry"
   | "details_received"
-  | "for_confirmation"
+  | "call_confirmed"
   | "processing"
   | "released"
   | "shipped"

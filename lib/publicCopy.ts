@@ -82,10 +82,9 @@ export function statusPillClasses(code: string): string {
       return "bg-violet-50 text-violet-700 ring-violet-100";
     case "processing":
       return "bg-amber-50 text-amber-800 ring-amber-100";
-    // Waiting on us to ring them — the one stage where the customer has
-    // something to do, so it should not look like the passive blue of
-    // "received".
-    case "for_confirmation":
+    // Spoken to and agreed — further along than the passive blue of
+    // "received", and not yet the amber of work in progress.
+    case "call_confirmed":
       return "bg-indigo-50 text-indigo-700 ring-indigo-100";
     case "returned":
     case "blocked":

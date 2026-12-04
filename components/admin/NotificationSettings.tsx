@@ -26,12 +26,12 @@ const META: Record<
     title: "Order confirmed",
     when: "Sent when an order is encoded as “Details received”.",
   },
-  for_confirmation: {
-    title: "Confirmation call coming",
+  call_confirmed: {
+    title: "Call confirmed (receipt)",
     when:
-      "Sent when an order moves to “For confirmation”, so the customer picks up an unknown number.",
+      "Sent when you mark an order “Call confirmed”, so the customer has the agreement and the tracking link in writing.",
     priority:
-      "Worth switching on: the call is what catches a wrong name or address before the fee is spent, and a customer who was warned answers it.",
+      "Optional. The call itself is what catches a wrong name or address; this is only the receipt for it.",
   },
   shipped: {
     title: "Shipped",
